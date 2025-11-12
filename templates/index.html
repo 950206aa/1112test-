@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GEMINIBOX - Handsome Guy Generator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <!-- Include the 'marked' library to render Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>GEMINIBOX</h1>
+            <p>Your "Handsome Guy" Persona Generator</p>
+        </header>
+
+        <!-- API Key Input Section -->
+        <!-- This section is shown or hidden based on whether the API key is set -->
+        <section id="api-key-section" class="{{ 'hidden' if api_key_in_session else '' }}">
+            <form id="api-key-form">
+                <label for="api-key-input">Enter Your Gemini API Key to Start</label>
+                <div class="input-group">
+                    <input type="password" id="api-key-input" placeholder="Enter your Gemini API Key" required>
+                    <button type="submit">Set Key</button>
+                </div>
+                <p id="api-key-error" class="error-message"></p>
+            </form>
+        </section>
+
+        <!-- Chat Interface Section -->
+        <!-- This section is hidden until the API key is successfully set -->
+        <main id="chat-interface" class="{{ '' if api_key_in_session else 'hidden' }}">
+            <!-- Chat Display Area -->
+            <div id="chat-box">
+                <!-- Messages will be dynamically inserted here -->
+                <div class="message bot-message">
+                    <div class="bubble">Please describe the type of handsome guy you have in mind.</div>
+                </div>
+            </div>
+
+            <!-- Message Input Area -->
+            <footer id="message-form-footer">
+                <form id="message-form">
+                    <div class="input-group">
+                        <textarea id="message-input" placeholder="e.g., a cool musician, a charming doctor..." required></textarea>
+                        <button type="submit" id="send-button">Send</button>
+                    </div>
+                </form>
+            </footer>
+        </main>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const apiKeySection = document.getElementById('api-key-section');
+            const apiKeyForm = document.getElementById('api-key-form');
+            const apiKeyInput = document.getElementById('api-key-input');
+            const apiKeyError = document.getElementById('api-key-error');
+
+            const chatInterface = document.getElementById('chat-interface');
+            const chatBox = document.getElementById('chat-box');
+            const messageForm = document.getElementById('message-form');
+            const messageInput = document.getElementById('message-input');
+            const sendButton = document.getElementById('send-button');
+
+            // --- Event Listener for API Key Submission ---
+            apiKeyForm.addEventListener('submit', async function(event) {
+                event.preventDefault();
+                const apiKey = apiKeyInput.value.trim();
+                apiKeyError.textContent = '';
+
+                if (!apiKey) {
+                    apiKeyError.textContent = 'Please enter a valid API key.';
+                    return;
+                }
+
+                try {
+                    const response = await fetch('/set_key', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ api_key: apiKey }),
+                    });
+
+                    const result = await response.json();
+
+                    if (response.ok) {
+                        // If key is set successfully, hide key section and show chat interface
+                        apiKeySection.classList.add('hidden');
+                        chatInterface.classList.remove('hidden');
+                    } else {
+                        apiKeyError.textContent = result.error || 'An unknown error occurred.';
+                    }
+                } catch (error) {
+                    apiKeyError.textContent = 'Could not connect to the server.';
+                }
+            });
+
+            // --- Event Listener for Chat Message Submission ---
+            messageForm.addEventListener('submit', async function(event) {
+                event.preventDefault();
+                const userMessage = messageInput.value.trim();
+
+                if (!userMessage) return;
+
+                // Display user message immediately
+                appendMessage(userMessage, 'user');
+                messageInput.value = ''; // Clear input field
+                showTypingIndicator();
+
+                try {
+                    const response = await fetch('/chat', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ message: userMessage }),
+                    });
+
+                    const result = await response.json();
+                    removeTypingIndicator();
+
+                    if (response.ok) {
+                        // Render the Markdown response from the bot as HTML
+                        const botHtmlResponse = marked.parse(result.response);
+                        appendMessage(botHtmlResponse, 'bot', true);
+                    } else {
+                        appendMessage(`Error: ${result.error}`, 'bot');
+                    }
+                } catch (error) {
+                    removeTypingIndicator();
+                    appendMessage('Error: Could not connect to the server.', 'bot');
+                }
+            });
+
+            // --- Helper Functions ---
+
+            /**
+             * Appends a message to the chat box.
+             * @param {string} content - The message content (text or HTML).
+             * @param {string} sender - 'user' or 'bot'.
+             * @param {boolean} isHtml - Whether the content is HTML.
+             */
+            function appendMessage(content, sender, isHtml = false) {
+                const messageDiv = document.createElement('div');
+                messageDiv.classList.add('message', `${sender}-message`);
+
+                const bubbleDiv = document.createElement('div');
+                bubbleDiv.classList.add('bubble');
+
+                if (isHtml) {
+                    bubbleDiv.innerHTML = content;
+                } else {
+                    bubbleDiv.textContent = content;
+                }
+
+                messageDiv.appendChild(bubbleDiv);
+                chatBox.appendChild(messageDiv);
+                chatBox.scrollTop = chatBox.scrollHeight; // Auto-scroll to the latest message
+            }
+
+            /**
+             * Shows a typing indicator for the bot.
+             */
+            function showTypingIndicator() {
+                const typingDiv = document.createElement('div');
+                typingDiv.id = 'typing-indicator';
+                typingDiv.classList.add('message', 'bot-message');
+
+                const bubble = document.createElement('div');
+                bubble.classList.add('bubble');
+                bubble.innerHTML = '<span>.</span><span>.</span><span>.</span>';
+
+                typingDiv.appendChild(bubble);
+                chatBox.appendChild(typingDiv);
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+
+            /**
+             * Removes the typing indicator.
+             */
+            function removeTypingIndicator() {
+                const indicator = document.getElementById('typing-indicator');
+                if (indicator) {
+                    indicator.remove();
+                }
+            }
+
+            // Allow sending message with Enter key, and new line with Shift+Enter
+            messageInput.addEventListener('keydown', function(event) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    messageForm.requestSubmit();
+                }
+            });
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Flask log files
+flask.log
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment
+.env
+venv/
+env/
